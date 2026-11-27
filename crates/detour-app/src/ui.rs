@@ -947,7 +947,7 @@ fn check_hosts(ctl: &Controller) -> Vec<String> {
 fn mode_label(m: Mode) -> &'static str {
     match m {
         Mode::Profile => "Provider",
-        Mode::Turbo => "Turbo",
+        Mode::Turbo => "SNI only",
         Mode::Balanced => "Balanced",
         Mode::Strong => "Strong",
     }

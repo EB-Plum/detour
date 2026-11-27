@@ -18,7 +18,7 @@ impl Mode {
     pub fn title(self) -> &'static str {
         match self {
             Self::Profile => "Use provider profile",
-            Self::Turbo => "Turbo",
+            Self::Turbo => "SNI only (Turbo)",
             Self::Balanced => "Balanced",
             Self::Strong => "Strong",
         }
@@ -26,7 +26,7 @@ impl Mode {
     pub fn description(self) -> &'static str {
         match self {
             Self::Profile => "Exactly the selected provider's strategy.",
-            Self::Turbo => "Each byte of the site name in its own packet. Fastest; not enough for strict filters such as Türk Telekom's.",
+            Self::Turbo => "Turbo splits only the SNI hostname in the TLS ClientHello, writing one hostname byte at a time.",
             Self::Balanced => "The TLS handshake in two-byte packets.",
             Self::Strong => "The TLS handshake one byte per packet, as BypaxDPI does it for strict filters.",
         }
