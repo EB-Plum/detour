@@ -795,7 +795,7 @@ impl DetourApp {
                     ctl.set_method(method);
                     if method == Method::BrowserDirect {
                         divider(ui);
-                        row(ui, "Split prefix into five pieces", "Divide the bytes before the SNI midpoint in the same TCP segment. Send the tail first, then the prefix pieces in reverse.", |ui| {
+                        row(ui, "Split prefix into five pieces", "When the first ClientHello segment contains the full hostname, send its tail and five prefix pieces in reverse. Otherwise pass the handshake through.", |ui| {
                             if toggle(ui, &mut ctl.settings.split_direct_prefix).changed() {
                                 ctl.save();
                                 ctl.restart_if_on();

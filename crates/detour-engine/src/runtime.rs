@@ -128,8 +128,13 @@ pub fn filter(opts: &Options) -> String {
             .join(" or ");
         // ClientHello: TLS handshake record (0x16) carrying handshake type 1.
         if opts.browser_direct {
+            let payload = if opts.split_direct_prefix {
+                "tcp.PayloadLength > 5 and tcp.Payload[0] == 22 and tcp.Payload[5] == 1"
+            } else {
+                "tcp.PayloadLength > 0"
+            };
             parts.push(format!(
-                "(outbound and !loopback and ({ports}) and tcp.PayloadLength > 0 and !tcp.Syn and !tcp.Rst)"
+                "(outbound and !loopback and ({ports}) and {payload} and !tcp.Syn and !tcp.Rst)"
             ));
         } else {
             parts.push(format!(
@@ -184,7 +189,7 @@ fn packet_loop(
         .map_err(|e| format!("encrypted DNS startup: {e}"))?;
     let mut buf = vec![0u8; 65535];
     let mut planner = PacketPlanner::default();
-    let mut browsers = crate::browser::BrowserHellos::default();
+    let mut browsers = crate::browser::BrowserHellos::new(opts.split_direct_prefix);
     loop {
         let (len, mut addr) = match handle.recv(&mut buf) {
             Ok(r) => r,

@@ -127,9 +127,13 @@ struct Prefix {
 #[derive(Default)]
 pub struct BrowserHellos {
     pending: HashMap<Flow, Prefix>,
+    first_segment_only: bool,
 }
 
 impl BrowserHellos {
+    pub fn new(first_segment_only: bool) -> Self {
+        Self { first_segment_only, ..Default::default() }
+    }
     /// Prefixes are observed while the original packets continue to their destination.
     /// Only a segment actually containing the midpoint can be rewritten.
     pub fn cut(
@@ -197,7 +201,7 @@ impl BrowserHellos {
             let cut = (sni.start + sni.len() / 2).checked_sub(offset)?;
             return (cut > 0 && cut < data.len()).then(|| (cut, host.to_owned()));
         }
-        if prefix.bytes.len() < total {
+        if !self.first_segment_only && prefix.bytes.len() < total {
             if self.pending.len() >= 512 {
                 self.pending
                     .retain(|_, entry| now.duration_since(entry.started) < Duration::from_secs(5));
@@ -220,6 +224,22 @@ mod tests {
         let mut tcp = tcp_hdr(40000, 443, seq);
         tcp.extend_from_slice(data);
         ipv4(packet::TCP, [10, 0, 0, 1], [10, 0, 0, 2], &tcp)
+    }
+
+    #[test]
+    fn five_piece_profile_needs_the_entire_name_in_the_first_segment() {
+        let host = "sha256.badssl.com";
+        let hello = tls::build_client_hello(host);
+        let sni = tls::find_sni(&hello).unwrap();
+        for boundary in [sni.start, sni.start + 11, sni.end] {
+            let mut state = BrowserHellos::new(true);
+            let first = packet(100, &hello[..boundary]);
+            let result = state.cut_owned(&first, &packet::parse(&first).unwrap(), None, |_| true);
+            assert_eq!(result, (boundary == sni.end).then(|| (sni.start+8, host.to_owned())));
+            assert!(state.pending.is_empty());
+            let next = packet(100+boundary as u32, &hello[boundary..]);
+            assert!(state.cut_owned(&next, &packet::parse(&next).unwrap(), None, |_| false).is_none());
+        }
     }
 
     #[test]
