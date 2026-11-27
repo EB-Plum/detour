@@ -9,16 +9,18 @@ pub enum Mode {
     #[default]
     Profile,
     Turbo,
+    SniMidpoint,
     Balanced,
     Strong,
 }
 
 impl Mode {
-    pub const ALL: [Self; 4] = [Self::Profile, Self::Turbo, Self::Balanced, Self::Strong];
+    pub const ALL: [Self; 5] = [Self::Profile, Self::Turbo, Self::SniMidpoint, Self::Balanced, Self::Strong];
     pub fn title(self) -> &'static str {
         match self {
             Self::Profile => "Use provider profile",
             Self::Turbo => "SNI only (Turbo)",
+            Self::SniMidpoint => "SNI midpoint",
             Self::Balanced => "Balanced",
             Self::Strong => "Strong",
         }
@@ -27,6 +29,7 @@ impl Mode {
         match self {
             Self::Profile => "Exactly the selected provider's strategy.",
             Self::Turbo => "Turbo splits only the SNI hostname in the TLS ClientHello, writing one hostname byte at a time.",
+            Self::SniMidpoint => "The proxy splits the TLS ClientHello at the middle of the hostname. For odd lengths the first half is one byte shorter.",
             Self::Balanced => "The TLS handshake in two-byte packets.",
             Self::Strong => "The TLS handshake one byte per packet, as BypaxDPI does it for strict filters.",
         }

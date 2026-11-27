@@ -958,6 +958,25 @@ mod tests {
     }
 
     #[test]
+    fn midpoint_mode_relays_two_ordered_parts() {
+        let hello = crate::tls::build_client_hello("mozilla-modern.badssl.com");
+        let midpoint = crate::tls::find_sni(&hello).unwrap().start + 12;
+        let (port, server) = recording_server(hello.len());
+        let mut cfg = config(100);
+        cfg.strategy.stream = crate::StreamSplit::SniMidpoint;
+        let mut proxy = proxy(cfg);
+        let mut client = open_tunnel(&proxy, port);
+        client.write_all(&hello).unwrap();
+        let mut reply = [0; 4];
+        client.read_exact(&mut reply).unwrap();
+        assert_eq!(&reply, b"pong");
+        let parts = server.join().unwrap();
+        assert_eq!(parts.concat(), hello);
+        assert_eq!(parts[0].len(), midpoint);
+        proxy.stop();
+    }
+
+    #[test]
     fn chunk_mode_relays_the_whole_hello_intact() {
         let hello = crate::tls::build_client_hello("discord.com");
         let (port, server) = recording_server(hello.len());

@@ -948,6 +948,7 @@ fn mode_label(m: Mode) -> &'static str {
     match m {
         Mode::Profile => "Provider",
         Mode::Turbo => "SNI only",
+        Mode::SniMidpoint => "SNI midpoint",
         Mode::Balanced => "Balanced",
         Mode::Strong => "Strong",
     }

@@ -53,6 +53,8 @@ pub enum StreamSplit {
     Positions,
     /// Each byte of the hostname in its own segment.
     Sni,
+    /// Split the proxy write after half the hostname bytes (rounded down).
+    SniMidpoint,
     /// The whole ClientHello in segments of this many bytes.
     Chunk(usize),
 }
@@ -163,6 +165,12 @@ impl Strategy {
         let len = payload.len();
         let cuts: Vec<usize> = match self.stream {
             StreamSplit::Sni if is_tls => (sni.start..=sni.end).filter(|&c| c > 0 && c < len).collect(),
+            StreamSplit::SniMidpoint if is_tls => {
+                if sni.len() < 2 {
+                    return None;
+                }
+                vec![sni.start + sni.len() / 2]
+            }
             StreamSplit::Chunk(size) if is_tls => {
                 // The first record is the ClientHello; anything after it goes whole.
                 let record_end = (5 + usize::from(u16::from_be_bytes([payload[3], payload[4]]))).min(len);
@@ -322,6 +330,19 @@ mod tests {
 
     fn list(text: &str) -> DomainList {
         DomainList::parse(text)
+    }
+
+    #[test]
+    fn proxy_splits_at_the_hostname_midpoint() {
+        let strategy = Strategy { stream: StreamSplit::SniMidpoint, ..Default::default() };
+        for (host, left) in [("badssl.com", 5), ("sha256.badssl.com", 8),
+            ("mozilla-modern.badssl.com", 12), ("extended-validation.badssl.com", 15)] {
+            let hello = tls::build_client_hello(host);
+            let sni = tls::find_sni(&hello).unwrap();
+            assert_eq!(strategy.payload_cuts(&hello, None), Some((host.into(), vec![sni.start + left])));
+            assert!(strategy.payload_cuts(&hello, Some(&list("unrelated.test"))).is_none());
+        }
+        assert!(strategy.payload_cuts(&tls::build_client_hello("a"), None).is_none());
     }
 
     #[test]

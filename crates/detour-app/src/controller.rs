@@ -264,6 +264,7 @@ impl Controller {
                 opts.strategy.stream,
             ),
             Mode::Turbo => (vec![Sni(1)], None, StreamSplit::Sni),
+            Mode::SniMidpoint => (opts.strategy.split.clone(), None, StreamSplit::SniMidpoint),
             Mode::Balanced => (vec![Abs(1), Sni(1)], Some(2), StreamSplit::Chunk(2)),
             Mode::Strong => (vec![Abs(2), Sni(2)], Some(1), StreamSplit::Chunk(1)),
         };
@@ -272,6 +273,9 @@ impl Controller {
             opts.strategy.chunk_size = chunk_size;
             opts.strategy.stream = stream;
             opts.strategy.disorder = false;
+        }
+        if self.settings.mode == Mode::SniMidpoint {
+            opts.strategy.tls_record = None;
         }
         opts.dns_redirect = match self.settings.resolver {
             Resolver::Profile => opts.dns_redirect,
@@ -557,6 +561,11 @@ mod tests {
         assert_eq!(opts.dns_redirect.unwrap().to_string(), "1.1.1.1:53");
         assert_eq!(opts.doh, Some(Ipv4Addr::new(1, 1, 1, 1)));
         assert!(!opts.verbose);
+        c.set_mode(Mode::SniMidpoint);
+        let midpoint = c.options().unwrap();
+        assert_eq!(midpoint.strategy.stream, detour_engine::StreamSplit::SniMidpoint);
+        assert_eq!(midpoint.strategy.tls_record, None);
+        assert_eq!(Settings::load(&dir.join("settings.toml")).mode, Mode::SniMidpoint);
         c.set_mode(Mode::Strong);
         c.set_resolver(Resolver::System);
         let opts = c.options().unwrap();
