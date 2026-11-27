@@ -28,6 +28,7 @@ usage: detour-engine [options]
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Options {
+    pub browser_direct: bool,
     pub hostlist: Option<PathBuf>,
     pub ports: Vec<u16>,
     pub strategy: Strategy,
@@ -47,6 +48,7 @@ impl Options {
         S: AsRef<str>,
     {
         let mut o = Options {
+            browser_direct: false,
             hostlist: None,
             ports: vec![443],
             strategy: Strategy::default(),

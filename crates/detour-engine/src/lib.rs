@@ -13,6 +13,8 @@ pub mod strategy;
 pub mod tls;
 
 #[cfg(windows)]
+mod browser;
+#[cfg(windows)]
 pub mod divert;
 #[cfg(windows)]
 pub mod doh;

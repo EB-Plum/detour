@@ -39,7 +39,7 @@ impl Engine {
         log: LogFn,
     ) -> Result<Engine, String> {
         let rewrites_tcp = !opts.ports.is_empty()
-            && (!opts.strategy.split.is_empty()
+            && (opts.browser_direct || !opts.strategy.split.is_empty()
                 || opts.strategy.chunk_size.is_some()
                 || opts.strategy.fake_ttl.is_some());
         if !rewrites_tcp
@@ -127,9 +127,15 @@ pub fn filter(opts: &Options) -> String {
             .collect::<Vec<_>>()
             .join(" or ");
         // ClientHello: TLS handshake record (0x16) carrying handshake type 1.
-        parts.push(format!(
+        if opts.browser_direct {
+            parts.push(format!(
+                "(outbound and !loopback and ({ports}) and tcp.PayloadLength > 0 and !tcp.Syn and !tcp.Rst)"
+            ));
+        } else {
+            parts.push(format!(
             "(outbound and ({ports}) and tcp.PayloadLength > 5 and tcp.Payload[0] == 22 and tcp.Payload[5] == 1)"
-        ));
+            ));
+        }
     }
     if opts.ports.contains(&80) {
         parts.push("(outbound and tcp.DstPort == 80 and tcp.PayloadLength > 16 and (tcp.Payload[0] == 71 or tcp.Payload[0] == 80 or tcp.Payload[0] == 72 or tcp.Payload[0] == 68 or tcp.Payload[0] == 79 or tcp.Payload[0] == 67 or tcp.Payload[0] == 84))".into());
@@ -178,6 +184,7 @@ fn packet_loop(
         .map_err(|e| format!("encrypted DNS startup: {e}"))?;
     let mut buf = vec![0u8; 65535];
     let mut planner = PacketPlanner::default();
+    let mut browsers = crate::browser::BrowserHellos::default();
     loop {
         let (len, mut addr) = match handle.recv(&mut buf) {
             Ok(r) => r,
@@ -189,6 +196,7 @@ fn packet_loop(
         stats.packets.fetch_add(1, Ordering::Relaxed);
 
         let mut replacement = None;
+        let browser_cut;
         if let Some(p) = packet::parse(pkt) {
             if opts.block_quic
                 && addr.outbound()
@@ -198,7 +206,14 @@ fn packet_loop(
                 continue;
             }
             if p.protocol == packet::TCP && addr.outbound() {
-                replacement = planner.plan_parsed(&opts.strategy, pkt, &p, hosts);
+                if opts.browser_direct {
+                    browser_cut = browsers.cut(pkt, &p, hosts);
+                    if let Some((cut, host)) = &browser_cut {
+                        replacement = Some(planner.reverse_cut(pkt, &p, *cut, host));
+                    }
+                } else {
+                    replacement = planner.plan_parsed(&opts.strategy, pkt, &p, hosts);
+                }
             } else if p.protocol == packet::UDP {
                 if addr.outbound()
                     && encrypted
@@ -247,11 +262,19 @@ fn packet_loop(
                         plan.packets.len()
                     ));
                 }
-                for p in plan.packets {
-                    if let Err(e) = handle.send(p, &mut addr) {
+                for part in plan.packets {
+                    if let Err(e) = handle.send(part, &mut addr) {
                         let n = stats.errors.fetch_add(1, Ordering::Relaxed) + 1;
                         if n == 1 || n.is_multiple_of(100) {
                             log(format!("send failed ({n} total): {e}"));
+                        }
+                        if opts.browser_direct {
+                            // If half was injected, TCP can discard the overlapping bytes.
+                            // Replaying the original gives the connection a complete segment.
+                            if let Err(err) = handle.send(pkt, &mut addr) {
+                                log(format!("original TCP segment could not be restored: {err}"));
+                            }
+                            break;
                         }
                     }
                 }

@@ -43,21 +43,24 @@ pub enum Method {
     /// Direct connections with reshaped handshakes and clean DNS.
     #[default]
     Detour,
+    BrowserDirect,
     /// Discord and Roblox (and optionally browsers) through Cloudflare WARP,
     /// run by WireSock. Windows only.
     Warp,
 }
 
 impl Method {
-    pub const ALL: [Self; 2] = [Self::Detour, Self::Warp];
+    pub const ALL: [Self; 3] = [Self::Detour, Self::BrowserDirect, Self::Warp];
     pub fn title(self) -> &'static str {
         match self {
-            Self::Detour => "Detour",
+            Self::Detour => "Detour proxy",
+            Self::BrowserDirect => "Browser direct",
             Self::Warp => "WARP tunnel",
         }
     }
     pub fn description(self) -> &'static str {
         match self {
+            Self::BrowserDirect => "Edge, Chrome, Firefox, Whale, Brave, Opera and Vivaldi connect directly. WinDivert splits TCP/TLS at the SNI midpoint and sends the second segment first. HTTP/3 follows the browser settings.",
             Self::Detour => {
                 "Direct connections: Detour reshapes the first packets and fixes DNS so the \
                  provider's filter misses the site. Not a VPN; your IP address stays the same."

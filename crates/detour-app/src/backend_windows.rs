@@ -42,6 +42,16 @@ impl Backend {
         warp: Option<Warp>,
         log: LogFn,
     ) -> Result<Self, String> {
+        if opts.browser_direct {
+            let engine = start_engine(dir, opts, hosts, log)?;
+            return Ok(Self {
+                proxy: None,
+                engine: Some(engine),
+                tunnel: None,
+                dir: dir.to_owned(),
+                system_proxy_set: false,
+            });
+        }
         // The tunnel comes first: when the user picked WARP and it cannot
         // connect, nothing else is set up and they see why.
         let tunnel = match warp {

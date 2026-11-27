@@ -804,17 +804,22 @@ impl DetourApp {
                     }
                 });
             }
-            bubble(ui, |ui| {
-                ui.label(RichText::new("Bypass mode").font(medium(15.0)));
-                let mut mode = ctl.settings.mode;
-                if let Some(m) = chips(ui, &Mode::ALL.map(|m| (m, mode_label(m))), mode) {
-                    mode = m;
-                }
-                ui.label(RichText::new(mode.description()).small().color(MUTED));
-                ctl.set_mode(mode);
-            });
+            if !(cfg!(windows) && ctl.settings.method == Method::BrowserDirect) {
+                bubble(ui, |ui| {
+                    ui.label(RichText::new("Bypass mode").font(medium(15.0)));
+                    let mut mode = ctl.settings.mode;
+                    if let Some(m) = chips(ui, &Mode::ALL.map(|m| (m, mode_label(m))), mode) {
+                        mode = m;
+                    }
+                    ui.label(RichText::new(mode.description()).small().color(MUTED));
+                    ctl.set_mode(mode);
+                });
+            }
             bubble(ui, |ui| {
                 ui.label(RichText::new("DNS resolver").font(medium(15.0)));
+                if cfg!(windows) && ctl.settings.method == Method::BrowserDirect {
+                    ui.label(RichText::new("DNS rules can apply to queries from all apps. Choose System to keep Windows DNS.").small().color(MUTED));
+                }
                 let mut resolver = ctl.settings.resolver;
                 if let Some(r) = chips(ui, &Resolver::ALL.map(|r| (r, resolver_label(r))), resolver) {
                     resolver = r;

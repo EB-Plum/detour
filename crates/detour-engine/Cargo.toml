@@ -17,4 +17,4 @@ detour-core = { path = "../detour-core" }
 
 [target.'cfg(windows)'.dependencies]
 crossbeam-channel = "0.5"
-windows-sys = { version = "0.61", features = ["Win32_Networking_WinHttp"] }
+windows-sys = { version = "0.61", features = ["Win32_Networking_WinHttp", "Win32_NetworkManagement_IpHelper", "Win32_System_Threading"] }

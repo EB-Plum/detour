@@ -129,6 +129,8 @@ impl Controller {
                 self.status = Status::Starting;
                 self.log(if self.warp().is_some() {
                     "Starting the WARP tunnel, the proxy and the packet engine…"
+                } else if self.settings.method == Method::BrowserDirect {
+                    "Starting the browser packet engine…"
                 } else {
                     "Starting the proxy…"
                 });
@@ -207,7 +209,9 @@ impl Controller {
                         self.log(format!(
                             "Connected · {} · {}{warp}",
                             self.preset().preset.name,
-                            self.settings.mode.title()
+                            if cfg!(windows) && self.settings.method == Method::BrowserDirect {
+                                "Browser direct (SNI midpoint, reverse order)"
+                            } else { self.settings.mode.title() }
                         ));
                     }
                     Err(why) => {
@@ -302,6 +306,11 @@ impl Controller {
         }
         if !opts.ports.contains(&8443) {
             opts.ports.push(8443);
+        }
+        if cfg!(windows) && self.settings.method == Method::BrowserDirect {
+            opts.browser_direct = true;
+            opts.ports.retain(|p| *p != 80);
+            opts.block_quic = false;
         }
         Ok(opts)
     }
@@ -622,6 +631,21 @@ mod tests {
         c.set_all_sites(false);
         assert!(c.active_hosts().unwrap().is_empty());
         assert!(!c.options().unwrap().block_quic);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn browser_direct_is_saved_separately_from_the_proxy_mode() {
+        let (mut c, dir) = controller("browser-direct");
+        c.set_mode(Mode::Balanced);
+        c.set_method(Method::BrowserDirect);
+        let opts = c.options().unwrap();
+        assert_eq!(opts.browser_direct, cfg!(windows));
+        if cfg!(windows) { assert!(!opts.block_quic && !opts.ports.contains(&80)); }
+        assert_eq!(Settings::load(&dir.join("settings.toml")).method, Method::BrowserDirect);
+        c.set_method(Method::Detour);
+        assert!(!c.options().unwrap().browser_direct);
+        assert_eq!(c.settings.mode, Mode::Balanced);
         let _ = std::fs::remove_dir_all(dir);
     }
 

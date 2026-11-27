@@ -204,6 +204,15 @@ impl Strategy {
 }
 
 impl PacketPlanner {
+    pub(crate) fn reverse_cut<'a>(&'a mut self, pkt: &[u8], p: &packet::Parsed, cut: usize, host: &'a str) -> Planned<'a> {
+        self.packets.resize_with(2, Vec::new);
+        packet::tcp_segment_into(pkt, p, cut, p.payload(pkt).len(), 1, &mut self.packets[0]);
+        packet::tcp_segment_into(pkt, p, 0, cut, 0, &mut self.packets[1]);
+        // FIN and PSH describe the end of the original payload.
+        self.packets[1][p.ip_hdr_len + 13] &= !(0x01 | 0x08);
+        Planned { host, packets: &mut self.packets, is_tls: true }
+    }
+
     pub fn plan<'a>(
         &'a mut self,
         strategy: &Strategy,
@@ -330,6 +339,26 @@ mod tests {
 
     fn list(text: &str) -> DomainList {
         DomainList::parse(text)
+    }
+
+    #[test]
+    fn reverse_cut_preserves_sequence_space_and_end_flags() {
+        let mut segment = tcp_hdr(50000, 443, u32::MAX - 1);
+        segment[13] = 0x19;
+        segment.extend_from_slice(b"abcdefg");
+        let mut planner = PacketPlanner::default();
+        for input in [ipv4(TCP, [1;4], [2;4], &segment), crate::packet::testutil::ipv6(TCP, &segment)] {
+            let parsed = parse(&input).unwrap();
+            let plan = planner.reverse_cut(&input, &parsed, 3, "fixture");
+            let tail = &plan.packets[0];
+            let head = &plan.packets[1];
+            assert_eq!(parse(tail).unwrap().payload(tail), b"defg");
+            assert_eq!(parse(head).unwrap().payload(head), b"abc");
+            assert_eq!(be32(tail, parsed.ip_hdr_len + 4), 1);
+            assert_eq!(be32(head, parsed.ip_hdr_len + 4), u32::MAX - 1);
+            assert_eq!(tail[parsed.ip_hdr_len + 13], 0x19);
+            assert_eq!(head[parsed.ip_hdr_len + 13], 0x10);
+        }
     }
 
     #[test]
