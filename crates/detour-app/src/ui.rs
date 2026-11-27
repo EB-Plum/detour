@@ -793,6 +793,15 @@ impl DetourApp {
                     }
                     ui.label(RichText::new(method.description()).small().color(MUTED));
                     ctl.set_method(method);
+                    if method == Method::BrowserDirect {
+                        divider(ui);
+                        row(ui, "Split prefix into five pieces", "Divide the bytes before the SNI midpoint in the same TCP segment. Send the tail first, then the prefix pieces in reverse.", |ui| {
+                            if toggle(ui, &mut ctl.settings.split_direct_prefix).changed() {
+                                ctl.save();
+                                ctl.restart_if_on();
+                            }
+                        });
+                    }
                     if method == Method::Warp {
                         divider(ui);
                         row(ui, "Tunnel browsers too", "Browsers, and the sites they open through Detour, also go through WARP", |ui| {

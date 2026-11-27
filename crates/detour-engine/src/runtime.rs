@@ -209,7 +209,7 @@ fn packet_loop(
                 if opts.browser_direct {
                     browser_cut = browsers.cut(pkt, &p, hosts);
                     if let Some((cut, host)) = &browser_cut {
-                        replacement = Some(planner.reverse_cut(pkt, &p, *cut, host));
+                        replacement = Some(planner.reverse_cut(pkt, &p, *cut, host, opts.split_direct_prefix));
                     }
                 } else {
                     replacement = planner.plan_parsed(&opts.strategy, pkt, &p, hosts);

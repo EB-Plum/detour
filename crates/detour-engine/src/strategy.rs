@@ -204,12 +204,24 @@ impl Strategy {
 }
 
 impl PacketPlanner {
-    pub(crate) fn reverse_cut<'a>(&'a mut self, pkt: &[u8], p: &packet::Parsed, cut: usize, host: &'a str) -> Planned<'a> {
-        self.packets.resize_with(2, Vec::new);
-        packet::tcp_segment_into(pkt, p, cut, p.payload(pkt).len(), 1, &mut self.packets[0]);
-        packet::tcp_segment_into(pkt, p, 0, cut, 0, &mut self.packets[1]);
-        // FIN and PSH describe the end of the original payload.
-        self.packets[1][p.ip_hdr_len + 13] &= !(0x01 | 0x08);
+    pub(crate) fn reverse_cut<'a>(
+        &'a mut self, pkt: &[u8], p: &packet::Parsed, cut: usize,
+        host: &'a str, split_prefix: bool,
+    ) -> Planned<'a> {
+        // cut is inside this segment. On short prefixes, avoid zero-length segments.
+        let count = if split_prefix { cut.min(5) } else { 1 };
+        let width = cut / count;
+        self.packets.resize_with(count + 1, Vec::new);
+        packet::tcp_segment_into(pkt, p, cut, p.payload(pkt).len(), count as u16, &mut self.packets[0]);
+        let mut end = cut;
+        for (index, part) in self.packets[1..].iter_mut().enumerate() {
+            let ordinal = count - index - 1;
+            let start = ordinal * width;
+            packet::tcp_segment_into(pkt, p, start, end, ordinal as u16, part);
+            // FIN and PSH belong to the tail. The last prefix piece absorbs the remainder.
+            part[p.ip_hdr_len + 13] &= !(0x01 | 0x08);
+            end = start;
+        }
         Planned { host, packets: &mut self.packets, is_tls: true }
     }
 
@@ -342,6 +354,33 @@ mod tests {
     }
 
     #[test]
+    fn direct_prefix_matches_observed_boundaries() {
+        let mut planner = PacketPlanner::default();
+        for (cut, offsets) in [
+            (194, vec![194, 152, 114, 76, 38, 0]),
+            (210, vec![210, 168, 126, 84, 42, 0]),
+            (173, vec![173, 136, 102, 68, 34, 0]),
+            (3, vec![3, 2, 1, 0]),
+            (1, vec![1, 0]),
+        ] {
+            let bytes: Vec<u8> = (0..cut+18).map(|n| n as u8).collect();
+            let mut tcp = tcp_hdr(50000, 443, 8000);
+            tcp.extend_from_slice(&bytes);
+            let input = ipv4(TCP, [1; 4], [2; 4], &tcp);
+            let parsed = parse(&input).unwrap();
+            let plan = planner.reverse_cut(&input, &parsed, cut, "fixture", true);
+            assert_eq!(plan.packets.len(), offsets.len());
+            for (pkt, offset) in plan.packets.iter().zip(offsets) {
+                assert_eq!(be32(pkt, parsed.ip_hdr_len + 4), 8000 + offset);
+                assert!(!parse(pkt).unwrap().payload(pkt).is_empty());
+            }
+            let rebuilt: Vec<_> = plan.packets.iter().rev()
+                .flat_map(|pkt| parse(pkt).unwrap().payload(pkt)).copied().collect();
+            assert_eq!(rebuilt, bytes);
+        }
+    }
+
+    #[test]
     fn reverse_cut_preserves_sequence_space_and_end_flags() {
         let mut segment = tcp_hdr(50000, 443, u32::MAX - 1);
         segment[13] = 0x19;
@@ -349,7 +388,7 @@ mod tests {
         let mut planner = PacketPlanner::default();
         for input in [ipv4(TCP, [1;4], [2;4], &segment), crate::packet::testutil::ipv6(TCP, &segment)] {
             let parsed = parse(&input).unwrap();
-            let plan = planner.reverse_cut(&input, &parsed, 3, "fixture");
+            let plan = planner.reverse_cut(&input, &parsed, 3, "fixture", false);
             let tail = &plan.packets[0];
             let head = &plan.packets[1];
             assert_eq!(parse(tail).unwrap().payload(tail), b"defg");

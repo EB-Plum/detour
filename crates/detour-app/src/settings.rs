@@ -60,7 +60,7 @@ impl Method {
     }
     pub fn description(self) -> &'static str {
         match self {
-            Self::BrowserDirect => "Edge, Chrome, Firefox, Whale, Brave, Opera and Vivaldi connect directly. WinDivert splits TCP/TLS at the SNI midpoint and sends the second segment first. HTTP/3 follows the browser settings.",
+            Self::BrowserDirect => "Edge, Chrome, Firefox, Whale, Brave, Opera and Vivaldi connect directly. WinDivert splits TCP/TLS at the SNI midpoint and sends the pieces in reverse order. HTTP/3 follows the browser settings.",
             Self::Detour => {
                 "Direct connections: Detour reshapes the first packets and fixes DNS so the \
                  provider's filter misses the site. Not a VPN; your IP address stays the same."
@@ -120,6 +120,7 @@ pub struct Settings {
     pub method: Method,
     /// WARP method: browsers go through the tunnel too.
     pub warp_browsers: bool,
+    pub split_direct_prefix: bool,
 }
 
 impl Default for Settings {
@@ -138,6 +139,7 @@ impl Default for Settings {
             encrypted_dns: true,
             method: Method::default(),
             warp_browsers: false,
+            split_direct_prefix: false,
         }
     }
 }
@@ -226,6 +228,7 @@ mod tests {
             encrypted_dns: false,
             method: Method::Warp,
             warp_browsers: true,
+            split_direct_prefix: true,
         };
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path), s);

@@ -112,6 +112,8 @@ is set. This is a one-time change.
 
 In **Settings → Connection method**, choose **Browser direct** to use the browser's own TCP connections. Detour identifies supported browser sockets and uses WinDivert to split a matching TLS segment at the SNI hostname midpoint (rounded down). It sends the second segment first and preserves TCP sequence numbers. The Sites selection still applies. An unrecognized connection or a segment without a usable midpoint passes through.
 
+Enable **Split prefix into five pieces** to divide the part of the TCP segment before the midpoint into five pieces. The last prefix piece takes the remainder. Prefixes shorter than five bytes use one piece per byte. The tail and all prefix pieces are transmitted in reverse order. The default sends two segments.
+
 The method leaves Windows proxy settings alone. HTTP/3 follows the browser's normal settings. DNS rules can apply to other applications too. Select **System** under **DNS resolver** to retain the system resolver. Choose **Detour proxy** to return to the previous proxy and bypass-mode settings.
 
 ### WARP method (Windows)

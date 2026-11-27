@@ -309,6 +309,7 @@ impl Controller {
         }
         if cfg!(windows) && self.settings.method == Method::BrowserDirect {
             opts.browser_direct = true;
+            opts.split_direct_prefix = self.settings.split_direct_prefix;
             opts.ports.retain(|p| *p != 80);
             opts.block_quic = false;
         }
